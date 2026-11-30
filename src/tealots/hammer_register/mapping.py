@@ -21,16 +21,26 @@ SCHEMA = {'region': 'text',
 
 
 def utc(value):
-    if not isinstance(value,str):
+    if isinstance(value, datetime):
+        when = value
+    elif isinstance(value, str):
+        when = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    else:
         raise ValueError('记录缺少带时区时间')
-    when=datetime.fromisoformat(value.replace('Z','+00:00'))
     if when.utcoffset() is None:
         raise ValueError('记录时间无时区')
     return when
 
 
+def _json_default(value):
+    if isinstance(value,datetime):
+        return value.isoformat()
+    raise TypeError(f'无法规范化类型 {type(value)!r}')
+
+
 def canonical(data):
-    return json.dumps(data,sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False)
+    return json.dumps(data,sort_keys=True,ensure_ascii=False,separators=(',',':'),
+                      allow_nan=False,default=_json_default)
 
 
 def scalar_checks():
@@ -78,6 +88,16 @@ def record(key,entry,declared,start,until):
 
 
 
+def normalize_event_times(event):
+    """把事件的时间字段统一为带时区 datetime，避免字符串与 datetime 混比。"""
+    normalized=dict(event)
+    for field_name in ('published_at','effective_from','effective_to'):
+        value=normalized.get(field_name)
+        if value is not None:
+            normalized[field_name]=utc(value)
+    return normalized
+
+
 def active_interval(event,when):
     announced=utc(event['published_at'])
     if announced>when:
@@ -101,14 +121,15 @@ def materialize(events, when):
             disputed.add(('未标识记录','标识缺失'))
             continue
         try:
-            window=active_interval(raw,when)
+            event=normalize_event_times(raw)
+            window=active_interval(event,when)
             if not window:
                 continue
-            signature=canonical(raw)
+            signature=canonical(event)
             if identity not in history or history[identity][0][:2]<window[:2]:
-                history[identity]=(window,{signature:raw})
+                history[identity]=(window,{signature:event})
             elif history[identity][0][:2]==window[:2]:
-                history[identity][1][signature]=raw
+                history[identity][1][signature]=event
         except (KeyError,TypeError,ValueError) as problem:
             disputed.add((identity,str(problem)))
     live=[]

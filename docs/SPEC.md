@@ -32,3 +32,13 @@
 - **明前龙井成交可比** · L-11、L-31、L-41
 - **限定近一周** · L-11
 - **无有效匹配** · 核验无放行候选
+
+## 成交更正与换版
+
+- 更正就是同一 `id` 的更高 `revision` 台账事件，沿用左闭右开生效区间与高修订优先规则；撤回追加 `status=retired` 事件，下架不回退旧版。
+- 换版作业状态为 `running → interrupted → completed`，可中断后恢复。每轮全量重算受 `batch_limit` 笔数约束，超出部分进入 `pending_ticket_ids` 顺延；未受影响单据在当轮同样出回执，轮次报告区分 `recomputed` 与 `unaffected`。
+- 回执一律由完整检索流水线在该单 `as_of` 时点视图上产出，过渡期回执的得分与排序与该单时点全量重算逐字段相等（`RevisionService.full_recompute` 为对照基准）。
+- 未通过准入的成交不从快照剔除：仍参与关键词通路的 IDF 与排序，只在准入环节进入 `rejections`，故其文本变更会改变其它单据的文本原始分。
+- 撤回护栏按受理时点（`acceptance_at`）而非 `as_of` 生效：撤回生效后受理的新单即使回溯更早 `as_of` 也捞不回该笔，视图将其计入隔离；撤回生效前已发回执不可变，按原 `snapshot_stamp` 永久可查。
+- 作业、回执与更正事件持久化在 `workbench/revision_switch/revision_journal.json`，进程重启后从日志重建台账、撤回集合与未完成作业。
+

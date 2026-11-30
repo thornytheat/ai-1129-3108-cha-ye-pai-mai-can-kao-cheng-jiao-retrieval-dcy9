@@ -35,3 +35,18 @@ docker compose exec -T app python -m tealots.cli evaluate --cutoff 5
 | `comparable_gate` | `/api/v1/comparable_gate` |
 | `weighted_estimate` | `/api/v1/weighted_estimate` |
 | `valuation_review` | `/api/v1/valuation_review` |
+
+## 成交更正与换版
+
+更正以同一标识的更高修订号进入台账，撤回追加下架事件；换版作业分批全量重算，回执不可变、可回溯。接口前缀 `/api/v1/revision_switch`：
+
+| 操作 | 方法与路径 |
+|---|---|
+| 登记更正/撤回 | `POST /corrections` |
+| 开启换版作业 | `POST /jobs` |
+| 执行一轮重算（带笔数上限） | `POST /jobs/{job_id}/rounds` |
+| 中断 / 恢复 / 完成 | `POST /jobs/{job_id}/{interrupt,resume,complete}` |
+| 受理新单出回执 | `POST /receipts` |
+| 查询回执 | `GET /receipts`、`GET /receipts/{sheet_id}` |
+
+CLI 等价命令：`correct`、`open-switch`、`round`、`interrupt`、`resume`、`complete`、`receipts`。作业与回执落盘在 `workbench/revision_switch/`，进程重启可恢复。语义与边界见 [SPEC.md](docs/SPEC.md) 的「成交更正与换版」。
